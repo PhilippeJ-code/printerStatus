@@ -16,8 +16,13 @@
         <div class="ps-section#uid#">
             <div class="ps-title#uid#">
                 <span>Caractéristiques</span>
-                <img class="ps-icon-btn#uid# cursor" id="idOptionsReferences#uid#"
-                    src="plugins/printerStatus/core/img/question.svg" alt="Informations détaillées">
+                <span class="ps-title-actions#uid#">
+                    <span class="cmd refresh ps-refresh-btn#uid# cursor" data-cmd_id="#refresh_id#" title="Rafraîchir">
+                        <i class="fas fa-sync"></i>
+                    </span>
+                    <img class="ps-icon-btn#uid# cursor" id="idOptionsReferences#uid#"
+                        src="plugins/printerStatus/core/img/question.svg" alt="Informations détaillées" title="Informations détaillées">
+                </span>
             </div>
             <div class="ps-row#uid#">
                 <span class="ps-label#uid#">Adresse IP</span>
@@ -90,8 +95,13 @@
         <div class="ps-section#uid#">
             <div class="ps-title#uid#">
                 <span>Caractéristiques</span>
-                <img class="ps-icon-btn#uid# ps-back#uid# cursor"
-                    src="plugins/printerStatus/core/img/previous.svg" alt="Retour">
+                <span class="ps-title-actions#uid#">
+                    <span class="cmd refresh ps-refresh-btn#uid# cursor" data-cmd_id="#refresh_id#" title="Rafraîchir">
+                        <i class="fas fa-sync"></i>
+                    </span>
+                    <img class="ps-icon-btn#uid# ps-back#uid# cursor"
+                        src="plugins/printerStatus/core/img/previous.svg" alt="Retour" title="Retour">
+                </span>
             </div>
             <div class="ps-row#uid#">
                 <span class="ps-label#uid#">Nom du système</span>
@@ -185,6 +195,32 @@
             color: #e74c3c !important;
             opacity: 1;
             font-weight: 600;
+        }
+
+        .ps-title-actions#uid# {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .ps-title-actions#uid# .ps-refresh-btn#uid# {
+            position: static !important;
+            float: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            font-size: 13px;
+            color: var(--txt-color, inherit);
+            opacity: 0.75;
+            transition: opacity 0.2s ease;
+        }
+
+        .ps-title-actions#uid# .ps-refresh-btn#uid#:hover {
+            opacity: 1;
         }
 
         .ps-icon-btn#uid# {
