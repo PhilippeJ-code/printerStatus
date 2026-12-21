@@ -1,12 +1,11 @@
 <?php
-  if (!isConnect('admin')) {
-      throw new Exception('{{401 - Accès non autorisé}}');
-  }
+if (!isConnect('admin')) {
+    throw new Exception('{{401 - Accès non autorisé}}');
+}
 
-  $plugin = plugin::byId('printerStatus');
-  sendVarToJS('eqType', $plugin->getId());
-  $eqLogics = eqLogic::byType($plugin->getId());
-
+$plugin = plugin::byId('printerStatus');
+sendVarToJS('eqType', $plugin->getId());
+$eqLogics = eqLogic::byType($plugin->getId());
 ?>
 
 <div class="row row-overflow">
@@ -28,12 +27,9 @@
     <input class="form-control" placeholder="{{Rechercher}}" id="in_searchEqlogic" />
     <div class="eqLogicThumbnailContainer">
       <?php
-
-        // Affiche la liste des équipements
-        //
         foreach ($eqLogics as $eqLogic) {
             $opacity = ($eqLogic->getIsEnable()) ? '' : 'disableCard';
-            echo '<div class="eqLogicDisplayCard cursor '.$opacity.'" data-eqLogic_id="' . $eqLogic->getId() . '">';
+            echo '<div class="eqLogicDisplayCard cursor ' . $opacity . '" data-eqLogic_id="' . $eqLogic->getId() . '">';
             echo '<img src="' . $plugin->getPathImgIcon() . '"/>';
             echo '<br>';
             echo '<span class="name">' . $eqLogic->getHumanName(true, true) . '</span>';
@@ -59,14 +55,10 @@
           data-action="returnToThumbnailDisplay"><i class="fa fa-arrow-circle-left"></i></a></li>
       <li role="presentation" class="active"><a href="#eqlogictab" aria-controls="home" role="tab" data-toggle="tab"><i
             class="fas fa-tachometer-alt"></i> {{Equipement}}</a></li>
-      <li role="presentation"><a href="#oidscartab" role="tab" data-toggle="tab"><i class="fa fa-list-alt"></i>{{Oids
-          Infos}}</a></li>
-      <li role="presentation"><a href="#oidstontab" role="tab" data-toggle="tab"><i class="fa fa-list-alt"></i>{{Oids
-          Toners}}</a></li>
-      <li role="presentation"><a href="#oidspagtab" role="tab" data-toggle="tab"><i class="fa fa-list-alt"></i>{{Oids
-          Pages}}</a></li>
-      <li role="presentation"><a href="#widgettab" role="tab" data-toggle="tab"><i
-            class="fa fa-list-alt"></i>{{Widget}}</a></li>
+      <li role="presentation"><a href="#oidscartab" role="tab" data-toggle="tab"><i class="fa fa-list-alt"></i> {{Oids Infos}}</a></li>
+      <li role="presentation"><a href="#oidstontab" role="tab" data-toggle="tab"><i class="fa fa-list-alt"></i> {{Oids Toners}}</a></li>
+      <li role="presentation"><a href="#oidspagtab" role="tab" data-toggle="tab"><i class="fa fa-list-alt"></i> {{Oids Pages}}</a></li>
+      <li role="presentation"><a href="#widgettab" role="tab" data-toggle="tab"><i class="fa fa-list-alt"></i> {{Widget}}</a></li>
       <li role="presentation"><a href="#commandtab" aria-controls="profile" role="tab" data-toggle="tab"><i
             class="fa fa-list-alt"></i> {{Commandes}}</a></li>
     </ul>
@@ -90,9 +82,12 @@
                 <select id="sel_object" class="eqLogicAttr form-control" data-l1key="object_id">
                   <option value="">{{Aucun}}</option>
                   <?php
-                    foreach (jeeObject::all() as $object) {
-                        echo '<option value="' . $object->getId() . '">' . $object->getName() . '</option>';
+                    $options = '';
+                    foreach ((jeeObject::buildTree(null, false)) as $object) {
+                        $decay = $object->getConfiguration('parentNumber');
+                        $options .= '<option value="' . $object->getId() . '">' . str_repeat('&nbsp;&nbsp;', $decay) . htmlspecialchars($object->getName(), ENT_QUOTES, 'UTF-8') . '</option>';
                     }
+                    echo $options;
                   ?>
                 </select>
               </div>
@@ -122,7 +117,7 @@
             <legend><i class="fas fa-cogs"></i> {{Paramètres}}</legend>
 
             <div class="form-group">
-              <label class="col-sm-3 control-label">{{Adresse IP de l'imprimante}}</label>
+              <label class="col-sm-3 control-label">{{Adresse IP ou hôte de l'imprimante}}</label>
               <div class="col-sm-4">
                 <input type="text" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="adresse_ip"
                   placeholder="{{Adresse IP}}" />
@@ -130,33 +125,58 @@
             </div>
 
             <div class="form-group">
+              <label class="col-sm-3 control-label">{{Communauté SNMP}}</label>
+              <div class="col-sm-4">
+                <input type="text" class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="snmp_community"
+                  placeholder="public" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="col-sm-3 control-label">{{Version SNMP}}</label>
+              <div class="col-sm-4">
+                <select class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="snmp_version">
+                  <option value="1">SNMP v1</option>
+                  <option value="2c">SNMP v2c</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="col-sm-3 control-label">{{Timeout SNMP (ms)}}</label>
+              <div class="col-sm-4">
+                <input type="number" min="100" max="30000" step="100" class="eqLogicAttr form-control"
+                  data-l1key="configuration" data-l2key="snmp_timeout" placeholder="1000" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="col-sm-3 control-label">{{Vérifier par ping}}</label>
+              <div class="col-sm-4">
+                <label class="checkbox-inline">
+                  <input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="check_ping" checked />
+                  {{Tester la disponibilité par ping avant SNMP}}
+                </label>
+              </div>
+            </div>
+
+            <div class="form-group">
               <label class="col-sm-3 control-label">{{Importation}}</label>
               <div class="col-sm-4">
-                <select class="configKey form-control" data-l1key="visuel" id="idListeImprimantes">
-
+                <select class="form-control" id="idListeImprimantes">
                   <?php
-
-                    $path = '/var/www/html/plugins/printerStatus/data/';
-                    $dp = opendir($path);
-                    $i=0;
-                    while ($file = readdir($dp)) {
-                        $len = strlen($file);
-                        if ($len > 5) {
-                            $ext = substr($file, $len-5, 5);
-                            if ($ext === '.json') {
-                                $template = substr($file, 0, $len-5);
-                                $ListTemplates[$i]=$template;
-                                $i++;
-                            }
+                    $dataDir = __DIR__ . '/../../data';
+                    $files = is_dir($dataDir) ? glob($dataDir . '/*.json') : array();
+                    $listTemplates = array();
+                    if (is_array($files)) {
+                        foreach ($files as $file) {
+                            $listTemplates[] = basename($file, '.json');
                         }
                     }
-            
-                    closedir($dp);
-                    sort($ListTemplates);
-                    $i=0;
-                    while ($i < count($ListTemplates)) {
-                        echo '<option value="'.$ListTemplates[$i].'">'.$ListTemplates[$i].'</option>';
-                        $i++;
+                    sort($listTemplates, SORT_NATURAL | SORT_FLAG_CASE);
+                    foreach ($listTemplates as $template) {
+                        $safeTemplate = htmlspecialchars($template, ENT_QUOTES, 'UTF-8');
+                        echo '<option value="' . $safeTemplate . '">' . $safeTemplate . '</option>';
                     }
                   ?>
                 </select>
@@ -186,9 +206,10 @@
 
             <div class="form-group">
               <label class="col-sm-3 control-label">{{Utiliser le widget du plugin}}</label>
-              <div class="col-sm-3 form-check-input">
-                <input type="checkbox" required class="eqLogicAttr" data-l1key="configuration"
-                  data-l2key="isWidgetPlugin" checked /></label>
+              <div class="col-sm-3">
+                <label class="checkbox-inline">
+                  <input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="isWidgetPlugin" checked />
+                </label>
               </div>
             </div>
 
@@ -393,13 +414,13 @@
       </div>
 
       <div role="tabpanel" class="tab-pane" id="commandtab">
-        <a class="btn btn-success btn-sm cmdAction pull-right" data-action="add" style="margin-top:5px;"><i
-            class="fa fa-plus-circle"></i> {{Commandes}}</a><br /><br />
+        <br />
         <table id="table_cmd" class="table table-bordered table-condensed">
           <thead>
             <tr>
               <th>{{Nom}}</th>
               <th>{{Type}}</th>
+              <th>{{Options}}</th>
               <th>{{Action}}</th>
             </tr>
           </thead>
@@ -412,6 +433,6 @@
 </div>
 
 <!-- Inclusion du fichier javascript du plugin (dossier, nom_du_fichier, extension_du_fichier, nom_du_plugin) -->
-<?php include_file('desktop', 'printerStatus', 'js', 'printerStatus');?>
+<?php include_file('desktop', 'printerStatus', 'js', 'printerStatus'); ?>
 <!-- Inclusion du fichier javascript du core - NE PAS MODIFIER NI SUPPRIMER -->
 <?php include_file('core', 'plugin.template', 'js');

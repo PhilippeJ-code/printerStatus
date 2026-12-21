@@ -21,7 +21,7 @@
     },
     {
         "nom": "oidJaune",
-        "valeur": "1.3.6.1.2.1.11.2.0"
+        "valeur": ""
     },
     {
         "nom": "oidMagenta",
@@ -37,7 +37,7 @@
     },
     {
         "nom": "oidJauneMax",
-        "valeur": "1.3.6.1.2.1.11.1.0"
+        "valeur": ""
     },
     {
         "nom": "oidMagentaMax",

@@ -16,39 +16,33 @@
  * along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
  */
 
-try 
-{
+try {
     require_once dirname(__FILE__) . '/../../../../core/php/core.inc.php';
     include_file('core', 'authentification', 'php');
 
-    if (!isConnect('admin')) 
-    {
+    if (!isConnect('admin')) {
         throw new Exception(__('401 - Accès non autorisé', __FILE__));
     }
-    
+
     ajax::init();
 
     if (init('action') == 'importer') {
         $eqLogic = printerStatus::byId(init('id'));
         if (!is_object($eqLogic)) {
             throw new Exception(__('Equipement non trouvé : ', __FILE__) . init('id'));
-        } else {
-            ajax::success($eqLogic->importer(init('nomImprimante')));
         }
+        ajax::success($eqLogic->importer(init('nomImprimante')));
     }
 
     if (init('action') == 'exporter') {
         $eqLogic = printerStatus::byId(init('id'));
         if (!is_object($eqLogic)) {
             throw new Exception(__('Equipement non trouvé : ', __FILE__) . init('id'));
-        } else {
-            ajax::success($eqLogic->exporter(init('nomImprimante')));
         }
+        ajax::success($eqLogic->exporter(init('nomImprimante')));
     }
 
     throw new Exception(__('Aucune méthode correspondante à : ', __FILE__) . init('action'));
-} 
-catch (Exception $e) 
-{
+} catch (Throwable $e) {
     ajax::error(displayException($e), $e->getCode());
 }

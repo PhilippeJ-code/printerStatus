@@ -16,430 +16,562 @@
  * along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
  */
 
-require_once __DIR__  . '/../../../../core/php/core.inc.php';
+require_once __DIR__ . '/../../../../core/php/core.inc.php';
 
 class printerStatus extends eqLogic
 {
-    // Statut des dépendances
-      //
+    /**
+     * Correspondance entre les noms JSON (import/export) et les clés de configuration de l'équipement.
+     */
+    private const OID_MAP = array(
+        'oidSystemName'       => 'oid_system_name',
+        'oidModel'            => 'oid_model',
+        'oidSerial'           => 'oid_serial',
+        'oidHote'             => 'oid_hote',
+        'oidNoir'             => 'oid_noir',
+        'oidJaune'            => 'oid_jaune',
+        'oidMagenta'          => 'oid_magenta',
+        'oidCyan'             => 'oid_cyan',
+        'oidNoirMax'          => 'oid_noir_max',
+        'oidJauneMax'         => 'oid_jaune_max',
+        'oidMagentaMax'       => 'oid_magenta_max',
+        'oidCyanMax'          => 'oid_cyan_max',
+        'oidPagesCouleur'     => 'oid_pages_couleur',
+        'oidPagesMonochrome'  => 'oid_pages_monochrome',
+        'oidPagesTotal'       => 'oid_pages_total',
+        'oidRefNoir'          => 'oid_ref_noir',
+        'oidRefJaune'         => 'oid_ref_jaune',
+        'oidRefMagenta'       => 'oid_ref_magenta',
+        'oidRefCyan'          => 'oid_ref_cyan',
+        'oidBacPolyvalent'    => 'oid_bac_polyvalent',
+        'oidBacCassette1'     => 'oid_bac_cassette_1',
+        'oidBacCassette1Max'  => 'oid_bac_cassette_1_max',
+        'oidState'            => 'oid_state',
+        'oidTimeTicks'        => 'oid_timeticks',
+    );
+
+    /**
+     * Définition centralisée des commandes de l'équipement.
+     */
+    private const CMD_DEFINITIONS = array(
+        'refresh'           => array('name' => 'Rafraichir', 'type' => 'action', 'subType' => 'other'),
+        'system_name'       => array('name' => 'Nom système', 'type' => 'info', 'subType' => 'string'),
+        'model'             => array('name' => 'Modèle', 'type' => 'info', 'subType' => 'string'),
+        'serial'            => array('name' => 'Numéro de série', 'type' => 'info', 'subType' => 'string'),
+        'hote'              => array('name' => 'Nom hôte', 'type' => 'info', 'subType' => 'string'),
+        'noir'              => array('name' => 'Toner noir', 'type' => 'info', 'subType' => 'numeric', 'unit' => '%', 'min' => 0, 'max' => 100),
+        'jaune'             => array('name' => 'Toner jaune', 'type' => 'info', 'subType' => 'numeric', 'unit' => '%', 'min' => 0, 'max' => 100),
+        'magenta'           => array('name' => 'Toner magenta', 'type' => 'info', 'subType' => 'numeric', 'unit' => '%', 'min' => 0, 'max' => 100),
+        'cyan'              => array('name' => 'Toner cyan', 'type' => 'info', 'subType' => 'numeric', 'unit' => '%', 'min' => 0, 'max' => 100),
+        'pages_couleur'     => array('name' => 'Nombre pages couleur', 'type' => 'info', 'subType' => 'numeric', 'min' => 0),
+        'pages_monochrome'  => array('name' => 'Nombre pages monochrome', 'type' => 'info', 'subType' => 'numeric', 'min' => 0),
+        'pages_total'       => array('name' => 'Nombre pages total', 'type' => 'info', 'subType' => 'numeric', 'min' => 0),
+        'ref_noir'          => array('name' => 'Référence toner noir', 'type' => 'info', 'subType' => 'string'),
+        'ref_jaune'         => array('name' => 'Référence toner jaune', 'type' => 'info', 'subType' => 'string'),
+        'ref_magenta'       => array('name' => 'Référence toner magenta', 'type' => 'info', 'subType' => 'string'),
+        'ref_cyan'          => array('name' => 'Référence toner cyan', 'type' => 'info', 'subType' => 'string'),
+        'bac_polyvalent'    => array('name' => 'Niveau bac polyvalent', 'type' => 'info', 'subType' => 'numeric', 'min' => 0),
+        'bac_cassette1'     => array('name' => 'Niveau bac cassette 1', 'type' => 'info', 'subType' => 'numeric', 'unit' => '%', 'min' => 0, 'max' => 100),
+        'state'             => array('name' => 'Etat', 'type' => 'info', 'subType' => 'string'),
+        'activity_duration' => array('name' => 'Temps activité', 'type' => 'info', 'subType' => 'string'),
+    );
+
+    /**
+     * Correspondance entre les commandes et les placeholders du widget.
+     */
+    private const WIDGET_CMD_MAP = array(
+        'system_name'       => array('val' => '#systemName#', 'id' => '#idSystemName#'),
+        'model'             => array('val' => '#model#', 'id' => '#idModel#'),
+        'serial'            => array('val' => '#serial#', 'id' => '#idSerial#'),
+        'hote'              => array('val' => '#hote#', 'id' => '#idHote#'),
+        'noir'              => array('val' => '#noir#', 'id' => '#idNoir#'),
+        'jaune'             => array('val' => '#jaune#', 'id' => '#idJaune#'),
+        'magenta'           => array('val' => '#magenta#', 'id' => '#idMagenta#'),
+        'cyan'              => array('val' => '#cyan#', 'id' => '#idCyan#'),
+        'pages_couleur'     => array('val' => '#pagesCouleur#', 'id' => '#idPagesCouleur#'),
+        'pages_monochrome'  => array('val' => '#pagesMonochrome#', 'id' => '#idPagesMonochrome#'),
+        'pages_total'       => array('val' => '#pagesTotal#', 'id' => '#idPagesTotal#'),
+        'ref_noir'          => array('val' => '#refNoir#', 'id' => '#idRefNoir#'),
+        'ref_jaune'         => array('val' => '#refJaune#', 'id' => '#idRefJaune#'),
+        'ref_magenta'       => array('val' => '#refMagenta#', 'id' => '#idRefMagenta#'),
+        'ref_cyan'          => array('val' => '#refCyan#', 'id' => '#idRefCyan#'),
+        'bac_polyvalent'    => array('val' => '#bacPolyvalent#', 'id' => '#idBacPolyvalent#'),
+        'bac_cassette1'     => array('val' => '#bacCassette1#', 'id' => '#idBacCassette1#'),
+        'state'             => array('val' => '#etat#', 'id' => '#idEtat#'),
+        'activity_duration' => array('val' => '#tempsActivite#', 'id' => '#idTempsActivite#'),
+    );
+
+    /**
+     * Statut des dépendances.
+     */
     public static function dependancy_info()
     {
         $return = array();
-        $return['log'] = 'printerStatus_dep';
-        $cmd = "dpkg -l php*-snmp*| grep snmp";
-        exec($cmd, $output, $returnVar);
-        if ($output[0] != "") {
+        $return['log'] = log::getPathToLog(__CLASS__ . '_dep');
+        $return['progress_file'] = jeedom::getTmpFolder(__CLASS__) . '/dependance';
+        if (extension_loaded('snmp')) {
             $return['state'] = 'ok';
+        } elseif (file_exists($return['progress_file'])) {
+            $return['state'] = 'in_progress';
         } else {
             $return['state'] = 'nok';
         }
         return $return;
     }
 
-    // Installation des dépendances
-      //
-    public function dependancy_install()
+    /**
+     * Installation des dépendances.
+     */
+    public static function dependancy_install()
     {
-        log::add('printerStatus', 'info', 'Installation des dependances php-snmp');
-        passthru('sudo apt install php-snmp -y >> ' . log::getPathToLog('printerStatus_dep') . ' 2>&1 &');
+        log::remove(__CLASS__ . '_dep');
+        return array(
+            'script' => __DIR__ . '/../../resources/install_#stype#.sh ' . jeedom::getTmpFolder(__CLASS__) . '/dependance',
+            'log'    => log::getPathToLog(__CLASS__ . '_dep'),
+        );
     }
 
+    /**
+     * Valide et résout en toute sécurité le chemin d'un fichier de profil imprimante dans data/.
+     */
+    private static function getPrinterJsonPath($nomImprimante, $mustExist = false)
+    {
+        $nomImprimante = trim((string)$nomImprimante);
+        if ($nomImprimante === '') {
+            throw new Exception(__('Le nom de l\'imprimante ne peut pas être vide.', __FILE__));
+        }
+        if (
+            basename($nomImprimante) !== $nomImprimante
+            || strpos($nomImprimante, '..') !== false
+            || !preg_match('/^[a-zA-Z0-9 _.-]+$/', $nomImprimante)
+        ) {
+            throw new Exception(__('Nom d\'imprimante invalide (caractères autorisés : lettres, chiffres, espaces, _, -, .).', __FILE__));
+        }
+
+        $dataDir = realpath(__DIR__ . '/../../data');
+        if ($dataDir === false) {
+            throw new Exception(__('Répertoire data introuvable.', __FILE__));
+        }
+
+        $jsonFile = $dataDir . DIRECTORY_SEPARATOR . $nomImprimante . '.json';
+        if ($mustExist) {
+            $resolved = realpath($jsonFile);
+            if ($resolved === false || strpos($resolved, $dataDir . DIRECTORY_SEPARATOR) !== 0) {
+                throw new Exception(__('Fichier de profil imprimante introuvable : ', __FILE__) . $nomImprimante);
+            }
+            return $resolved;
+        }
+
+        return $jsonFile;
+    }
+
+    /**
+     * Valide une adresse IP ou un nom d'hôte réseau.
+     */
+    private static function isValidHost($host)
+    {
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return true;
+        }
+        return preg_match('/^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/', $host) === 1;
+    }
+
+    /**
+     * Importe un profil OID JSON dans l'équipement.
+     */
     public function importer($nomImprimante)
     {
-        $array = array();
+        $jsonFile = self::getPrinterJsonPath($nomImprimante, true);
+        $string = file_get_contents($jsonFile);
+        if ($string === false) {
+            throw new Exception(__('Impossible de lire le fichier de profil.', __FILE__));
+        }
 
-        $json_file = __DIR__ . '/../../data/'.$nomImprimante.'.json';
-
-        $string = file_get_contents($json_file);
         $array = json_decode($string, true);
+        if (!is_array($array)) {
+            throw new Exception(__('Le fichier de profil JSON est invalide.', __FILE__));
+        }
 
-        $n = count($array);
-        for ($i=0; $i<$n; $i++) {
-            if ($array[$i]['nom'] == 'oidSystemName') {
-                $this->setConfiguration('oid_system_name', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidModel') {
-                $this->setConfiguration('oid_model', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidSerial') {
-                $this->setConfiguration('oid_serial', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidHote') {
-                $this->setConfiguration('oid_hote', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidNoir') {
-                $this->setConfiguration('oid_noir', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidJaune') {
-                $this->setConfiguration('oid_jaune', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidMagenta') {
-                $this->setConfiguration('oid_magenta', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidCyan') {
-                $this->setConfiguration('oid_cyan', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidNoirMax') {
-                $this->setConfiguration('oid_noir_max', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidJauneMax') {
-                $this->setConfiguration('oid_jaune_max', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidMagentaMax') {
-                $this->setConfiguration('oid_magenta_max', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidCyanMax') {
-                $this->setConfiguration('oid_cyan_max', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidPagesCouleur') {
-                $this->setConfiguration('oid_pages_couleur', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidPagesMonochrome') {
-                $this->setConfiguration('oid_pages_monochrome', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidPagesTotal') {
-                $this->setConfiguration('oid_pages_total', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidRefNoir') {
-                $this->setConfiguration('oid_ref_noir', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidRefJaune') {
-                $this->setConfiguration('oid_ref_jaune', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidRefMagenta') {
-                $this->setConfiguration('oid_ref_magenta', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidRefCyan') {
-                $this->setConfiguration('oid_ref_cyan', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidBacPolyvalent') {
-                $this->setConfiguration('oid_bac_polyvalent', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidBacCassette1') {
-                $this->setConfiguration('oid_bac_cassette_1', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidBacCassette1Max') {
-                $this->setConfiguration('oid_bac_cassette_1_max', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidState') {
-                $this->setConfiguration('oid_state', $array[$i]['valeur']);
-            } elseif ($array[$i]['nom'] == 'oidTimeTicks') {
-                $this->setConfiguration('oid_timeticks', $array[$i]['valeur']);
+        $imported = array();
+        foreach ($array as $entry) {
+            if (!is_array($entry) || !isset($entry['nom']) || !array_key_exists('valeur', $entry)) {
+                continue;
+            }
+            $nom = $entry['nom'];
+            if (isset(self::OID_MAP[$nom])) {
+                $configKey = self::OID_MAP[$nom];
+                $value = trim((string)$entry['valeur']);
+                $this->setConfiguration($configKey, $value);
+                $imported[$configKey] = $value;
             }
         }
 
         $this->save();
 
-        return $array;
+        return $imported;
     }
 
+    /**
+     * Exporte les OIDs de l'équipement dans un fichier JSON du répertoire data/.
+     */
     public function exporter($nomImprimante)
     {
+        $nomImprimante = trim((string)$nomImprimante);
+        $jsonFile = self::getPrinterJsonPath($nomImprimante, false);
+
         $array = array();
+        foreach (self::OID_MAP as $jsonName => $configKey) {
+            $array[] = array(
+                'nom'    => $jsonName,
+                'valeur' => trim((string)$this->getConfiguration($configKey, '')),
+            );
+        }
 
-        $json_file = __DIR__ . '/../../data/'.$nomImprimante.'.json';
+        $json = json_encode($array, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        if ($json === false || file_put_contents($jsonFile, $json) === false) {
+            throw new Exception(__('Impossible d\'enregistrer le fichier de profil.', __FILE__));
+        }
 
-        $oidSystemName = $this->getConfiguration('oid_system_name', '');
-        $oidModel = $this->getConfiguration('oid_model', '');
-        $oidSerial = $this->getConfiguration('oid_serial', '');
-        $oidHote = $this->getConfiguration('oid_hote', '');
-        $oidNoir = $this->getConfiguration('oid_noir', '');
-        $oidJaune = $this->getConfiguration('oid_jaune', '');
-        $oidMagenta = $this->getConfiguration('oid_magenta', '');
-        $oidCyan = $this->getConfiguration('oid_cyan', '');
-        $oidNoirMax = $this->getConfiguration('oid_noir_max', '');
-        $oidJauneMax = $this->getConfiguration('oid_jaune_max', '');
-        $oidMagentaMax = $this->getConfiguration('oid_magenta_max', '');
-        $oidCyanMax = $this->getConfiguration('oid_cyan_max', '');
-        $oidPagesCouleur = $this->getConfiguration('oid_pages_couleur', '');
-        $oidPagesMonochrome = $this->getConfiguration('oid_pages_monochrome', '');
-        $oidPagesTotal = $this->getConfiguration('oid_pages_total', '');
-        $oidRefNoir = $this->getConfiguration('oid_ref_noir', '');
-        $oidRefJaune = $this->getConfiguration('oid_ref_jaune', '');
-        $oidRefMagenta = $this->getConfiguration('oid_ref_magenta', '');
-        $oidRefCyan = $this->getConfiguration('oid_ref_cyan', '');
-        $oidBacPolyvalent = $this->getConfiguration('oid_bac_polyvalent', '');
-        $oidBacCassette1 = $this->getConfiguration('oid_bac_cassette_1', '');
-        $oidBacCassette1Max = $this->getConfiguration('oid_bac_cassette_1_max', '');
-        $oidState = $this->getConfiguration('oid_state', '');
-        $oidTimeTicks = $this->getConfiguration('oid_timeticks', '');
-
-        $array[] = array('nom'=>'oidSystemName','valeur'=>$oidSystemName);
-        $array[] = array('nom'=>'oidModel','valeur'=>$oidModel);
-        $array[] = array('nom'=>'oidSerial','valeur'=>$oidSerial);
-        $array[] = array('nom'=>'oidHote','valeur'=>$oidHote);
-        $array[] = array('nom'=>'oidNoir','valeur'=>$oidNoir);
-        $array[] = array('nom'=>'oidJaune','valeur'=>$oidJaune);
-        $array[] = array('nom'=>'oidMagenta','valeur'=>$oidMagenta);
-        $array[] = array('nom'=>'oidCyan','valeur'=>$oidCyan);
-        $array[] = array('nom'=>'oidNoirMax','valeur'=>$oidNoirMax);
-        $array[] = array('nom'=>'oidJauneMax','valeur'=>$oidJauneMax);
-        $array[] = array('nom'=>'oidMagentaMax','valeur'=>$oidMagentaMax);
-        $array[] = array('nom'=>'oidCyanMax','valeur'=>$oidCyanMax);
-        $array[] = array('nom'=>'oidPagesCouleur','valeur'=>$oidPagesCouleur);
-        $array[] = array('nom'=>'oidPagesMonochrome','valeur'=>$oidPagesMonochrome);
-        $array[] = array('nom'=>'oidPagesTotal','valeur'=>$oidPagesTotal);
-        $array[] = array('nom'=>'oidRefNoir','valeur'=>$oidRefNoir);
-        $array[] = array('nom'=>'oidRefJaune','valeur'=>$oidRefJaune);
-        $array[] = array('nom'=>'oidRefMagenta','valeur'=>$oidRefMagenta);
-        $array[] = array('nom'=>'oidRefCyan','valeur'=>$oidRefCyan);
-        $array[] = array('nom'=>'oidBacPolyvalent','valeur'=>$oidBacPolyvalent);
-        $array[] = array('nom'=>'oidBacCassette1','valeur'=>$oidBacCassette1);
-        $array[] = array('nom'=>'oidBacCassette1Max','valeur'=>$oidBacCassette1Max);
-        $array[] = array('nom'=>'oidState','valeur'=>$oidState);
-        $array[] = array('nom'=>'oidTimeTicks','valeur'=>$oidTimeTicks);
-
-        $json = json_encode($array, JSON_PRETTY_PRINT);
-        file_put_contents($json_file, $json);
-
-        return array();
+        return array('nomImprimante' => $nomImprimante);
     }
 
+    /**
+     * Interroge un ensemble d'OIDs en lot puis retombe en requêtes unitaires si un OID échoue.
+     */
+    private function snmpFetchMultiple(SNMP $session, array $oids)
+    {
+        $results = array();
+        $uniqueOids = array();
+        foreach ($oids as $oid) {
+            $oid = trim((string)$oid);
+            if ($oid === '') {
+                continue;
+            }
+            $normalized = ltrim($oid, '.');
+            if (!isset($uniqueOids[$normalized])) {
+                $uniqueOids[$normalized] = $oid;
+            }
+        }
+
+        if (empty($uniqueOids)) {
+            return $results;
+        }
+
+        try {
+            $raw = $session->get(array_values($uniqueOids));
+            if (is_array($raw)) {
+                foreach ($raw as $key => $val) {
+                    $results[ltrim((string)$key, '.')] = $val;
+                }
+                return $results;
+            }
+        } catch (SNMPException $e) {
+            log::add(__CLASS__, 'debug', 'Requête SNMP groupée échouée (' . $e->getMessage() . '), bascule en requêtes unitaires.');
+        }
+
+        foreach ($uniqueOids as $normalized => $oid) {
+            try {
+                $val = $session->get($oid);
+                if ($val !== false) {
+                    $results[$normalized] = $val;
+                }
+            } catch (SNMPException $e) {
+                log::add(__CLASS__, 'debug', 'OID ' . $oid . ' inaccessible : ' . $e->getMessage());
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Récupère une valeur SNMP préchargée pour un OID donné (ou false si absent).
+     */
+    private static function getSnmpValue(array $snmpValues, $oid)
+    {
+        $oid = ltrim(trim((string)$oid), '.');
+        if ($oid === '' || !array_key_exists($oid, $snmpValues)) {
+            return false;
+        }
+        return $snmpValues[$oid];
+    }
+
+    /**
+     * Formate une valeur Timeticks SNMP (centièmes de seconde) en durée lisible.
+     */
+    private static function formatTimeTicks($rawValue)
+    {
+        $centiseconds = null;
+        if (is_numeric($rawValue)) {
+            $centiseconds = intval($rawValue);
+        } elseif (preg_match('/\((\d+)\)/', (string)$rawValue, $matches)) {
+            $centiseconds = intval($matches[1]);
+        }
+
+        if ($centiseconds === null || $centiseconds < 0) {
+            return null;
+        }
+
+        $durationInSeconds = intval(floor($centiseconds / 100));
+        if ($durationInSeconds === 0) {
+            return '0 s';
+        }
+
+        $days = intval(floor($durationInSeconds / 86400));
+        $durationInSeconds -= $days * 86400;
+        $hours = intval(floor($durationInSeconds / 3600));
+        $durationInSeconds -= $hours * 3600;
+        $minutes = intval(floor($durationInSeconds / 60));
+        $seconds = $durationInSeconds - $minutes * 60;
+
+        $parts = array();
+        if ($days > 0) {
+            $parts[] = $days . ' j';
+        }
+        if ($hours > 0) {
+            $parts[] = $hours . ' h';
+        }
+        if ($minutes > 0) {
+            $parts[] = $minutes . ' m';
+        }
+        if ($seconds > 0) {
+            $parts[] = $seconds . ' s';
+        }
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * Rafraîchit toutes les informations de l'imprimante via SNMP.
+     */
     public function rafraichir()
     {
-        $adresseIp = $this->getConfiguration('adresse_ip', '');
-        $oidSystemName = $this->getConfiguration('oid_system_name', '');
-        $oidModel = $this->getConfiguration('oid_model', '');
-        $oidSerial = $this->getConfiguration('oid_serial', '');
-        $oidHote = $this->getConfiguration('oid_hote', '');
-        $oidNoir = $this->getConfiguration('oid_noir', '');
-        $oidJaune = $this->getConfiguration('oid_jaune', '');
-        $oidMagenta = $this->getConfiguration('oid_magenta', '');
-        $oidCyan = $this->getConfiguration('oid_cyan', '');
-        $oidNoirMax = $this->getConfiguration('oid_noir_max', '');
-        $oidJauneMax = $this->getConfiguration('oid_jaune_max', '');
-        $oidMagentaMax = $this->getConfiguration('oid_magenta_max', '');
-        $oidCyanMax = $this->getConfiguration('oid_cyan_max', '');
-        $oidPagesCouleur = $this->getConfiguration('oid_pages_couleur', '');
-        $oidPagesMonochrome = $this->getConfiguration('oid_pages_monochrome', '');
-        $oidPagesTotal = $this->getConfiguration('oid_pages_total', '');
-        $oidRefNoir = $this->getConfiguration('oid_ref_noir', '');
-        $oidRefJaune = $this->getConfiguration('oid_ref_jaune', '');
-        $oidRefMagenta = $this->getConfiguration('oid_ref_magenta', '');
-        $oidRefCyan = $this->getConfiguration('oid_ref_cyan', '');
-        $oidBacPolyvalent = $this->getConfiguration('oid_bac_polyvalent', '');
-        $oidBacCassette1 = $this->getConfiguration('oid_bac_cassette_1', '');
-        $oidBacCassette1Max = $this->getConfiguration('oid_bac_cassette_1_max', '');
-        $oidState = $this->getConfiguration('oid_state', '');
-        $oidTimeTicks = $this->getConfiguration('oid_timeticks', '');
-
+        $adresseIp = trim((string)$this->getConfiguration('adresse_ip', ''));
         if ($adresseIp === '') {
             return;
         }
 
-        $ping_check=exec('/bin/ping -c2 -q -w2 '.$adresseIp.' | grep transmitted | cut -f3 -d"," | cut -f1 -d"," | cut -f1 -d"%"');
-        if ($ping_check != 0) {
-            $this->getCmd(null, 'state')->event('Hors ligne');
+        if (!self::isValidHost($adresseIp)) {
+            log::add(__CLASS__, 'error', __('Adresse IP ou nom d\'hôte invalide : ', __FILE__) . $adresseIp);
             return;
-        } else {
-            $this->getCmd(null, 'state')->event('En ligne');
         }
 
+        if (!extension_loaded('snmp') || !class_exists('SNMP')) {
+            log::add(__CLASS__, 'error', __('Extension PHP SNMP non installée ou non chargée.', __FILE__));
+            return;
+        }
+
+        $checkPing = intval($this->getConfiguration('check_ping', 1)) === 1;
+        if ($checkPing) {
+            $pingOutput = array();
+            $pingReturn = 1;
+            exec('/bin/ping -c 1 -W 2 ' . escapeshellarg($adresseIp) . ' 2>&1', $pingOutput, $pingReturn);
+            if ($pingReturn !== 0) {
+                $this->checkAndUpdateCmd('state', __('Hors ligne', __FILE__));
+                return;
+            }
+        }
+
+        $oids = array();
+        foreach (self::OID_MAP as $configKey) {
+            $oids[$configKey] = trim((string)$this->getConfiguration($configKey, ''));
+        }
+
+        $community = trim((string)$this->getConfiguration('snmp_community', 'public'));
+        if ($community === '') {
+            $community = 'public';
+        }
+        $snmpVersionConfig = (string)$this->getConfiguration('snmp_version', '1');
+        $snmpVersion = ($snmpVersionConfig === '2c') ? SNMP::VERSION_2C : SNMP::VERSION_1;
+        $timeoutMs = intval($this->getConfiguration('snmp_timeout', 1000));
+        if ($timeoutMs < 100) {
+            $timeoutMs = 1000;
+        }
+
+        $snmpHost = (filter_var($adresseIp, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false)
+            ? '[' . $adresseIp . ']'
+            : $adresseIp;
+
+        $session = null;
         try {
-            snmp_set_valueretrieval(SNMP_VALUE_PLAIN);
+            $session = new SNMP($snmpVersion, $snmpHost, $community, $timeoutMs * 1000, 1);
+            $session->valueretrieval = SNMP_VALUE_PLAIN;
+            $session->oid_output_format = SNMP_OID_OUTPUT_NUMERIC;
+            $session->exceptions_enabled = SNMP::ERRNO_ANY;
 
-            if ($oidSystemName !== '') {
-                $systemName = snmpget($adresseIp, 'public', $oidSystemName, 200000, 1);
-                if ($systemName != false) {
-                    $this->getCmd(null, 'system_name')->event($systemName);
-                }
-            } else {
-                $this->getCmd(null, 'system_name')->event('');
-            }
-            if ($oidModel !== '') {
-                $model = snmpget($adresseIp, 'public', $oidModel, 200000, 1);
-                if ($model != false) {
-                    $this->getCmd(null, 'model')->event($model);
-                }
-            } else {
-                $this->getCmd(null, 'model')->event('');
-            }
-            if ($oidSerial !== '') {
-                $serial = snmpget($adresseIp, 'public', $oidSerial, 200000, 1);
-                if ($serial != false) {
-                    $this->getCmd(null, 'serial')->event($serial);
-                }
-            } else {
-                $this->getCmd(null, 'serial')->event('');
-            }
-            if ($oidHote !== '') {
-                $hote = snmpget($adresseIp, 'public', $oidHote, 200000, 1);
-                if ($hote != false) {
-                    $this->getCmd(null, 'hote')->event($hote);
-                }
-            } else {
-                $this->getCmd(null, 'hote')->event('');
+            $hasConfiguredOid = count(array_filter($oids, function ($v) {
+                return $v !== '';
+            })) > 0;
+            if (!$checkPing && !$hasConfiguredOid) {
+                return;
             }
 
-            $noirMax = 1;
-            if ($oidNoirMax !== '') {
-                $noirMax = snmpget($adresseIp, 'public', $oidNoirMax, 200000, 1);
-            }
-            if ($noirMax == false) {
-                $noirMax = 1;
-            }
-            $jauneMax = 1;
-            if ($oidJaune !== '') {
-                $jauneMax = snmpget($adresseIp, 'public', $oidJauneMax, 200000, 1);
-            }
-            if ($jauneMax == false) {
-                $jauneMax = 1;
-            }
-            $magentaMax = 1;
-            if ($oidMagenta !== '') {
-                $magentaMax = snmpget($adresseIp, 'public', $oidMagentaMax, 200000, 1);
-            }
-            if ($magentaMax == false) {
-                $magentaMax = 1;
-            }
-            $cyanMax = 1;
-            if ($oidCyanMax !== '') {
-                $cyanMax = snmpget($adresseIp, 'public', $oidCyanMax, 200000, 1);
-            }
-            if ($cyanMax == false) {
-                $cyanMax = 1;
+            $snmpValues = $this->snmpFetchMultiple($session, array_values($oids));
+
+            // Si le ping est désactivé et qu'aucun OID configuré ne répond, l'imprimante est considérée hors ligne
+            if (!$checkPing && $hasConfiguredOid && empty($snmpValues)) {
+                $this->checkAndUpdateCmd('state', __('Hors ligne', __FILE__));
+                return;
             }
 
-            if ($oidNoir !== '') {
-                $noir = snmpget($adresseIp, 'public', $oidNoir, 200000, 1);
-                if ($noir != false) {
-                    $this->getCmd(null, 'noir')->event(round((intval($noir)*100)/intval($noirMax)), 0);
-                }
-            } else {
-                $this->getCmd(null, 'noir')->event('');
-            }
-
-            if ($oidJaune !== '') {
-                $jaune = snmpget($adresseIp, 'public', $oidJaune, 200000, 1);
-                if ($jaune != false) {
-                    $this->getCmd(null, 'jaune')->event(round((intval($jaune)*100)/intval($jauneMax)), 0);
-                }
-            } else {
-                $this->getCmd(null, 'jaune')->event('');
-            }
-
-            if ($oidMagenta !== '') {
-                $magenta = snmpget($adresseIp, 'public', $oidMagenta, 200000, 1);
-                if ($magenta != false) {
-                    $this->getCmd(null, 'magenta')->event(round((intval($magenta)*100)/intval($magentaMax)), 0);
-                }
-            } else {
-                $this->getCmd(null, 'magenta')->event('');
-            }
-            if ($oidCyan !== '') {
-                $cyan = snmpget($adresseIp, 'public', $oidCyan, 200000, 1);
-                if ($cyan != false) {
-                    $this->getCmd(null, 'cyan')->event(round((intval($cyan)*100)/intval($cyanMax)), 0);
-                }
-            } else {
-                $this->getCmd(null, 'cyan')->event('');
-            }
-
-            if ($oidPagesCouleur !== '') {
-                $pagesCouleur = snmpget($adresseIp, 'public', $oidPagesCouleur, 200000, 1);
-                if ($pagesCouleur != false) {
-                    $this->getCmd(null, 'pages_couleur')->event(intval($pagesCouleur));
-                }
-            } else {
-                $this->getCmd(null, 'pages_couleur')->event(0);
-            }
-            if ($oidPagesMonochrome !== '') {
-                $pagesMonochrome = snmpget($adresseIp, 'public', $oidPagesMonochrome, 200000, 1);
-                if ($pagesMonochrome != false) {
-                    $this->getCmd(null, 'pages_monochrome')->event(intval($pagesMonochrome));
-                }
-            } else {
-                $this->getCmd(null, 'pages_monochrome')->event(0);
-            }
-            if ($oidPagesTotal !== '') {
-                $pagesTotal = snmpget($adresseIp, 'public', $oidPagesTotal, 200000, 1);
-                if ($pagesTotal != false) {
-                    $this->getCmd(null, 'pages_total')->event(intval($pagesTotal));
-                }
-            } else {
-                $this->getCmd(null, 'pages_total')->event(0);
-            }
-
-            if ($oidPagesMonochrome == '') {
-                $pagesMonochrome = $pagesTotal - $pagesCouleur;
-            }
-
-            if ($oidRefNoir !== '') {
-                $refNoir = snmpget($adresseIp, 'public', $oidRefNoir, 200000, 1);
-                if ($refNoir != false) {
-                    $this->getCmd(null, 'ref_noir')->event($refNoir);
-                }
-            } else {
-                $this->getCmd(null, 'ref_noir')->event('');
-            }
-            if ($oidRefJaune !== '') {
-                $refJaune = snmpget($adresseIp, 'public', $oidRefJaune, 200000, 1);
-                if ($refJaune != false) {
-                    $this->getCmd(null, 'ref_jaune')->event($refJaune);
-                }
-            } else {
-                $this->getCmd(null, 'ref_jaune')->event('');
-            }
-            if ($oidRefMagenta !== '') {
-                $refMagenta = snmpget($adresseIp, 'public', $oidRefMagenta, 200000, 1);
-                if ($refMagenta != false) {
-                    $this->getCmd(null, 'ref_magenta')->event($refMagenta);
-                }
-            } else {
-                $this->getCmd(null, 'ref_magenta')->event('');
-            }
-            if ($oidRefCyan !== '') {
-                $refCyan = snmpget($adresseIp, 'public', $oidRefCyan, 200000, 1);
-                if ($refCyan != false) {
-                    $this->getCmd(null, 'ref_cyan')->event($refCyan);
-                }
-            } else {
-                $this->getCmd(null, 'ref_cyan')->event('');
-            }
-            if ($oidBacPolyvalent !== '') {
-                $bacPolyvalent = snmpget($adresseIp, 'public', $oidBacPolyvalent, 200000, 1);
-                if ($bacPolyvalent != false) {
-                    $this->getCmd(null, 'bac_polyvalent')->event(intval($bacPolyvalent));
-                }
-            }
-            $bacCassette1Max = 1;
-            if ($oidBacCassette1Max !== '') {
-                $bacCassette1Max = snmpget($adresseIp, 'public', $oidBacCassette1Max, 200000, 1);
-            }
-            if ($bacCassette1Max == 0) {
-                $bacCassette1Max = 1;
-            }
-            if ($oidBacCassette1 !== '') {
-                $bacCassette1 = snmpget($adresseIp, 'public', $oidBacCassette1, 200000, 1);
-                if ($bacCassette1 != false) {
-                    $this->getCmd(null, 'bac_cassette1')->event((intval($bacCassette1)*100)/intval($bacCassette1Max));
+            // Informations textuelles simples
+            $stringFields = array(
+                'system_name' => 'oid_system_name',
+                'model'       => 'oid_model',
+                'serial'      => 'oid_serial',
+                'hote'        => 'oid_hote',
+                'ref_noir'    => 'oid_ref_noir',
+                'ref_jaune'   => 'oid_ref_jaune',
+                'ref_magenta' => 'oid_ref_magenta',
+                'ref_cyan'    => 'oid_ref_cyan',
+            );
+            foreach ($stringFields as $cmdLogicalId => $oidKey) {
+                if ($oids[$oidKey] !== '') {
+                    $val = self::getSnmpValue($snmpValues, $oids[$oidKey]);
+                    if ($val !== false) {
+                        $this->checkAndUpdateCmd($cmdLogicalId, trim((string)$val));
+                    }
+                } else {
+                    $this->checkAndUpdateCmd($cmdLogicalId, '');
                 }
             }
 
-            if ($oidState !== '') {
-                $state = snmpget($adresseIp, 'public', $oidState, 200000, 1);
-                if ($state != false) {
-                    $this->getCmd(null, 'state')->event($state);
+            // Niveaux de toners / cartouches (%)
+            $tonerFields = array(
+                'noir'    => array('level' => 'oid_noir', 'max' => 'oid_noir_max'),
+                'jaune'   => array('level' => 'oid_jaune', 'max' => 'oid_jaune_max'),
+                'magenta' => array('level' => 'oid_magenta', 'max' => 'oid_magenta_max'),
+                'cyan'    => array('level' => 'oid_cyan', 'max' => 'oid_cyan_max'),
+            );
+            foreach ($tonerFields as $cmdLogicalId => $keys) {
+                $oidLevel = $oids[$keys['level']];
+                $oidMax = $oids[$keys['max']];
+                if ($oidLevel === '') {
+                    $this->checkAndUpdateCmd($cmdLogicalId, '');
+                    continue;
                 }
+                $levelRaw = self::getSnmpValue($snmpValues, $oidLevel);
+                if ($levelRaw === false || !is_numeric($levelRaw)) {
+                    continue;
+                }
+                $levelInt = intval($levelRaw);
+                if ($levelInt < 0) {
+                    continue;
+                }
+                if ($oidMax !== '') {
+                    $maxRaw = self::getSnmpValue($snmpValues, $oidMax);
+                    if ($maxRaw === false || !is_numeric($maxRaw) || intval($maxRaw) <= 0) {
+                        continue;
+                    }
+                    $percent = intval(round(($levelInt * 100) / intval($maxRaw)));
+                } else {
+                    $percent = $levelInt;
+                }
+                $percent = max(0, min(100, $percent));
+                $this->checkAndUpdateCmd($cmdLogicalId, $percent);
             }
 
-            if ($oidTimeTicks !== '') {
-                $durationInSeconds = intval(snmpget($adresseIp, 'public', $oidTimeTicks, 200000, 1)/100);
-
-                $duration = '';
-                $days = floor($durationInSeconds / 86400);
-                $durationInSeconds -= $days * 86400;
-                $hours = floor($durationInSeconds / 3600);
-                $durationInSeconds -= $hours * 3600;
-                $minutes = floor($durationInSeconds / 60);
-                $seconds = $durationInSeconds - $minutes * 60;
-
-                if ($days > 0) {
-                    $duration .= $days . ' j';
+            // Compteurs de pages
+            $pagesCouleur = null;
+            if ($oids['oid_pages_couleur'] !== '') {
+                $val = self::getSnmpValue($snmpValues, $oids['oid_pages_couleur']);
+                if ($val !== false && is_numeric($val)) {
+                    $pagesCouleur = intval($val);
+                    $this->checkAndUpdateCmd('pages_couleur', $pagesCouleur);
                 }
-                if ($hours > 0) {
-                    $duration .= ' ' . $hours . ' h';
-                }
-                if ($minutes > 0) {
-                    $duration .= ' ' . $minutes . ' m';
-                }
-                if ($seconds > 0) {
-                    $duration .= ' ' . $seconds . ' s';
-                }
-                $this->getCmd(null, 'activity_duration')->event($duration);
             } else {
-                $this->getCmd(null, 'activity_duration')->event('');
+                $pagesCouleur = 0;
+                $this->checkAndUpdateCmd('pages_couleur', 0);
+            }
+
+            $pagesTotal = null;
+            if ($oids['oid_pages_total'] !== '') {
+                $val = self::getSnmpValue($snmpValues, $oids['oid_pages_total']);
+                if ($val !== false && is_numeric($val)) {
+                    $pagesTotal = intval($val);
+                    $this->checkAndUpdateCmd('pages_total', $pagesTotal);
+                }
+            } else {
+                $pagesTotal = 0;
+                $this->checkAndUpdateCmd('pages_total', 0);
+            }
+
+            if ($oids['oid_pages_monochrome'] !== '') {
+                $val = self::getSnmpValue($snmpValues, $oids['oid_pages_monochrome']);
+                if ($val !== false && is_numeric($val)) {
+                    $this->checkAndUpdateCmd('pages_monochrome', intval($val));
+                }
+            } elseif ($oids['oid_pages_total'] !== '' && $pagesTotal !== null && $pagesCouleur !== null) {
+                $this->checkAndUpdateCmd('pages_monochrome', max(0, $pagesTotal - $pagesCouleur));
+            } else {
+                $this->checkAndUpdateCmd('pages_monochrome', 0);
+            }
+
+            // Bac polyvalent
+            if ($oids['oid_bac_polyvalent'] !== '') {
+                $val = self::getSnmpValue($snmpValues, $oids['oid_bac_polyvalent']);
+                if ($val !== false && is_numeric($val)) {
+                    $this->checkAndUpdateCmd('bac_polyvalent', intval($val));
+                }
+            } else {
+                $this->checkAndUpdateCmd('bac_polyvalent', '');
+            }
+
+            // Bac cassette 1 (%)
+            if ($oids['oid_bac_cassette_1'] !== '') {
+                $val = self::getSnmpValue($snmpValues, $oids['oid_bac_cassette_1']);
+                if ($val !== false && is_numeric($val) && intval($val) >= 0) {
+                    $casLevel = intval($val);
+                    if ($oids['oid_bac_cassette_1_max'] !== '') {
+                        $maxRaw = self::getSnmpValue($snmpValues, $oids['oid_bac_cassette_1_max']);
+                        if ($maxRaw !== false && is_numeric($maxRaw) && intval($maxRaw) > 0) {
+                            $casPercent = max(0, min(100, intval(round(($casLevel * 100) / intval($maxRaw)))));
+                            $this->checkAndUpdateCmd('bac_cassette1', $casPercent);
+                        }
+                    } else {
+                        $this->checkAndUpdateCmd('bac_cassette1', max(0, min(100, $casLevel)));
+                    }
+                }
+            } else {
+                $this->checkAndUpdateCmd('bac_cassette1', '');
+            }
+
+            // État de l'imprimante (un seul événement)
+            $stateUpdated = false;
+            if ($oids['oid_state'] !== '') {
+                $stateVal = self::getSnmpValue($snmpValues, $oids['oid_state']);
+                if ($stateVal !== false && trim((string)$stateVal) !== '') {
+                    $this->checkAndUpdateCmd('state', trim((string)$stateVal));
+                    $stateUpdated = true;
+                }
+            }
+            if (!$stateUpdated) {
+                $this->checkAndUpdateCmd('state', __('En ligne', __FILE__));
+            }
+
+            // Temps d'activité (Timeticks)
+            if ($oids['oid_timeticks'] !== '') {
+                $ticksRaw = self::getSnmpValue($snmpValues, $oids['oid_timeticks']);
+                if ($ticksRaw !== false) {
+                    $duration = self::formatTimeTicks($ticksRaw);
+                    if ($duration !== null) {
+                        $this->checkAndUpdateCmd('activity_duration', $duration);
+                    }
+                }
+            } else {
+                $this->checkAndUpdateCmd('activity_duration', '');
             }
         } catch (Throwable $t) {
-            log::add('printerStatus', 'error', $t->getMessage());
-        } catch (Exception $e) {
-            log::add('printerStatus', 'error', $e->getMessage());
+            log::add(__CLASS__, 'error', $t->getMessage());
+        } finally {
+            if ($session instanceof SNMP) {
+                @$session->close();
+            }
         }
-
-        return;
     }
 
     public static function periodique()
     {
-        foreach (self::byType('printerStatus') as $printerStatus) {
+        foreach (self::byType(__CLASS__) as $printerStatus) {
             if ($printerStatus->getIsEnable() == 1) {
                 $cmd = $printerStatus->getCmd(null, 'refresh');
                 if (!is_object($cmd)) {
@@ -485,318 +617,50 @@ class printerStatus extends eqLogic
         self::periodique();
     }
 
-    // Fonction exécutée automatiquement avant la création de l'équipement
-      //
-    public function preInsert()
-    {
-    }
-
-    // Fonction exécutée automatiquement après la création de l'équipement
-      //
-    public function postInsert()
-    {
-    }
-
-    // Fonction exécutée automatiquement avant la mise à jour de l'équipement
-      //
-    public function preUpdate()
-    {
-    }
-
-    // Fonction exécutée automatiquement après la mise à jour de l'équipement
-      //
-    public function postUpdate()
-    {
-    }
-
-    // Fonction exécutée automatiquement avant la sauvegarde (création ou mise à jour) de l'équipement
-      //
     public function preSave()
     {
+        $adresseIp = trim((string)$this->getConfiguration('adresse_ip', ''));
+        $this->setConfiguration('adresse_ip', $adresseIp);
     }
 
-    // Fonction exécutée automatiquement après la sauvegarde (création ou mise à jour) de l'équipement
-      //
     public function postSave()
     {
-        $obj = $this->getCmd(null, 'refresh');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Rafraichir', __FILE__));
+        foreach (self::CMD_DEFINITIONS as $logicalId => $def) {
+            $cmd = $this->getCmd(null, $logicalId);
+            $isNew = !is_object($cmd);
+            if ($isNew) {
+                $cmd = new printerStatusCmd();
+                $cmd->setName(__($def['name'], __FILE__));
+                if ($def['type'] === 'info') {
+                    $cmd->setIsVisible(1);
+                    $cmd->setIsHistorized(0);
+                }
+            }
+            $cmd->setEqLogic_id($this->getId());
+            $cmd->setLogicalId($logicalId);
+            $cmd->setType($def['type']);
+            $cmd->setSubType($def['subType']);
+            if ($isNew) {
+                if (isset($def['unit'])) {
+                    $cmd->setUnite($def['unit']);
+                }
+                if (isset($def['min'])) {
+                    $cmd->setConfiguration('minValue', $def['min']);
+                }
+                if (isset($def['max'])) {
+                    $cmd->setConfiguration('maxValue', $def['max']);
+                }
+            }
+            $cmd->save();
         }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setLogicalId('refresh');
-        $obj->setType('action');
-        $obj->setSubType('other');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'system_name');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Nom système', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('system_name');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'model');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Modèle', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('model');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'serial');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Numéro de série', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('serial');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'hote');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Nom hôte', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('hote');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'noir');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Toner noir', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('noir');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'jaune');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Toner jaune', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('jaune');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'magenta');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Toner magenta', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('magenta');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'cyan');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Toner cyan', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('cyan');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'pages_couleur');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Nombre pages couleur', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('pages_couleur');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'pages_monochrome');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Nombre pages monochrome', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('pages_monochrome');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'pages_total');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Nombre pages total', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('pages_total');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'ref_noir');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Référence toner noir', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('ref_noir');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'ref_jaune');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Référence toner jaune', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('ref_jaune');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'ref_magenta');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Référence toner magenta', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('ref_magenta');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'ref_cyan');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Référence toner cyan', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('ref_cyan');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'bac_polyvalent');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Niveau bac polyvalent', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('bac_polyvalent');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'bac_cassette1');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Niveau bac cassette 1', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('numeric');
-        $obj->setLogicalId('bac_cassette1');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'state');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Etat', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('state');
-        $obj->save();
-
-        $obj = $this->getCmd(null, 'activity_duration');
-        if (!is_object($obj)) {
-            $obj = new printerStatusCmd();
-            $obj->setName(__('Temps activité', __FILE__));
-            $obj->setIsVisible(1);
-            $obj->setIsHistorized(0);
-        }
-        $obj->setEqLogic_id($this->getId());
-        $obj->setType('info');
-        $obj->setSubType('string');
-        $obj->setLogicalId('activity_duration');
-        $obj->save();
     }
 
-    // Fonction exécutée automatiquement avant la suppression de l'équipement
-      //
-    public function preRemove()
-    {
-    }
-
-    // Fonction exécutée automatiquement après la suppression de l'équipement
-      //
-    public function postRemove()
-    {
-    }
-
-    // Permet de modifier l'affichage du widget (également utilisable par les commandes)
-      //
+    /**
+     * Rendu HTML du widget personnalisé du plugin.
+     */
     public function toHtml($_version = 'dashboard')
     {
-        $isWidgetPlugin = $this->getConfiguration('isWidgetPlugin');
-
-        if (!$isWidgetPlugin) {
+        if (!$this->getConfiguration('isWidgetPlugin')) {
             return eqLogic::toHtml($_version);
         }
 
@@ -806,83 +670,22 @@ class printerStatus extends eqLogic
         }
         $version = jeedom::versionAlias($_version);
 
-        $obj = $this->getCmd(null, 'system_name');
-        $replace["#systemName#"] = $obj->execCmd();
-        $replace["#idSystemName#"] = $obj->getId();
+        $refreshCmd = $this->getCmd(null, 'refresh');
+        $replace['#refresh_id#'] = is_object($refreshCmd) ? $refreshCmd->getId() : '';
+        $replace['#adresse_ip#'] = htmlspecialchars((string)$this->getConfiguration('adresse_ip', ''), ENT_QUOTES, 'UTF-8');
 
-        $obj = $this->getCmd(null, 'model');
-        $replace["#model#"] = $obj->execCmd();
-        $replace["#idModel#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'serial');
-        $replace["#serial#"] = $obj->execCmd();
-        $replace["#idSerial#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'hote');
-        $replace["#hote#"] = $obj->execCmd();
-        $replace["#idHote#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'noir');
-        $replace["#noir#"] = $obj->execCmd();
-        $replace["#idNoir#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'jaune');
-        $replace["#jaune#"] = $obj->execCmd();
-        $replace["#idJaune#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'magenta');
-        $replace["#magenta#"] = $obj->execCmd();
-        $replace["#idMagenta#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'cyan');
-        $replace["#cyan#"] = $obj->execCmd();
-        $replace["#idCyan#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'pages_couleur');
-        $replace["#pagesCouleur#"] = $obj->execCmd();
-        $replace["#idPagesCouleur#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'pages_monochrome');
-        $replace["#pagesMonochrome#"] = $obj->execCmd();
-        $replace["#idPagesMonochrome#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'pages_total');
-        $replace["#pagesTotal#"] = $obj->execCmd();
-        $replace["#idPagesTotal#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'ref_noir');
-        $replace["#refNoir#"] = $obj->execCmd();
-        $replace["#idRefNoir#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'ref_jaune');
-        $replace["#refJaune#"] = $obj->execCmd();
-        $replace["#idRefJaune#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'ref_magenta');
-        $replace["#refMagenta#"] = $obj->execCmd();
-        $replace["#idRefMagenta#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'ref_cyan');
-        $replace["#refCyan#"] = $obj->execCmd();
-        $replace["#idRefCyan#"] = $obj->getId();
-
-        $replace["#adresse_ip#"] = $this->getConfiguration('adresse_ip', '');
-
-        $obj = $this->getCmd(null, 'bac_polyvalent');
-        $replace["#bacPolyvalent#"] = $obj->execCmd();
-        $replace["#idBacPolyvalent#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'bac_cassette1');
-        $replace["#bacCassette1#"] = $obj->execCmd();
-        $replace["#idBacCassette1#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'state');
-        $replace["#etat#"] = $obj->execCmd();
-        $replace["#idEtat#"] = $obj->getId();
-
-        $obj = $this->getCmd(null, 'activity_duration');
-        $replace["#tempsActivite#"] = $obj->execCmd();
-        $replace["#idTempsActivite#"] = $obj->getId();
+        $jsonFlags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
+        foreach (self::WIDGET_CMD_MAP as $logicalId => $placeholders) {
+            $cmd = $this->getCmd(null, $logicalId);
+            if (is_object($cmd)) {
+                $val = $cmd->execCmd();
+                $replace[$placeholders['val']] = json_encode($val === null ? '' : (string)$val, $jsonFlags);
+                $replace[$placeholders['id']] = $cmd->getId();
+            } else {
+                $replace[$placeholders['val']] = '""';
+                $replace[$placeholders['id']] = '';
+            }
+        }
 
         return $this->postToHtml($_version, template_replace($replace, getTemplate('core', $version, 'printerStatus_view', 'printerStatus')));
     }
@@ -890,14 +693,15 @@ class printerStatus extends eqLogic
 
 class printerStatusCmd extends cmd
 {
-    // Exécution d'une commande
-      //
     public function execute($_options = array())
     {
         $eqlogic = $this->getEqLogic();
+        if (!is_object($eqlogic)) {
+            return;
+        }
         switch ($this->getLogicalId()) {
             case 'refresh':
-                $info = $eqlogic->rafraichir();
+                $eqlogic->rafraichir();
                 break;
         }
     }
